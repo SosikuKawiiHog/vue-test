@@ -1,168 +1,94 @@
-import {defineStore} from "pinia";
-import axios from 'axios';
-const backendUrl = import.meta.env.VITE_BACKEND_URL;
+import { defineStore } from 'pinia';
+import { ref } from 'vue';
+import {
+    getGames, getGamesTotal, getGame, getGameReviewsTotal
+} from '@/api/games';
+import {
+    getMyReviews, createReview, updateReview, deleteReview
+} from '@/api/reviews';
 
-export const useDataStore = defineStore('data', {
-    state: () => ({
-        games: [],
-        game: null,
-        gameReviews: [],
-        totalGames: null,
-        totalReviews: null,
-        errorCode: "",
-        errorMessage: "",
-    }),
-    actions: {
-        async get_games(page = 0, perpage = 5, search = ''){
-            this.errorMessage = "";
-            try{
-                const response = await axios.get(backendUrl + '/game', {
-                    params: {
-                        page: page,
-                        perpage: perpage,
-                        search: search
-                    }
-                });
-                this.games = response.data;
-            } catch (error) {
-                if(error.response){
-                    this.errorMessage = error.response.data.message;
-                    console.log(error);
-                }
-                else if(error.request){
-                    this.errorMessage = error.message;
-                    console.log(error);
-                }
-                else{
-                    console.log(error);
-                }
-            }
-        },
-        async get_games_total(search = ''){
-            this.errorMessage = "";
-            try{
-                const response = await axios.get(backendUrl + '/game_total', {
-                  params: { search }
-                });
-                this.totalGames = response.data;
-            } catch (error) {
-                if(error.response){
-                    this.errorMessage = error.response.data.message;
-                    console.log(error);
-                }
-                else if(error.request){
-                    this.errorMessage = error.message;
-                    console.log(error);
-                }
-                else{
-                    console.log(error);
-                }
-            }
-        },
-        async get_game(id,page = 0, perpage = 5){
-            this.errorMessage = "";
-            try{
-                const response = await axios.get(backendUrl + `/game/${id}`, {
-                    params: {
-                        page: page,
-                        perpage: perpage,
-                    }
-                });
-                this.game = response.data;
-                this.gameReviews = response.data.reviews;
-            } catch (error) {
-                if(error.response){
-                    this.errorMessage = error.response.data.message;
-                    console.log(error);
-                }
-                else if(error.request){
-                    this.errorMessage = error.message;
-                    console.log(error);
-                }
-                else{
-                    console.log(error);
-                }
-            }
-        },
-        async get_game_reviews_total(id){
-            this.errorMessage = "";
-            try{
-                const response = await axios.get(`${backendUrl}/game_reviews_total/${id}`, {});
-                this.totalReviews = response.data;
-            } catch (error) {
-                if(error.response){
-                    this.errorMessage = error.response.data.message;
-                    console.log(error);
-                }
-                else if(error.request){
-                    this.errorMessage = error.message;
-                    console.log(error);
-                }
-                else{
-                    console.log(error);
-                }
-            }
-        },
-      async create_review(gameId,formData){
-          this.errorMessage = "";
-          try{
-            const response = await axios.post(`${backendUrl}/game/${gameId}/reviews`, formData, {
-              headers: {
-                'Authorization': `Bearer ${localStorage.getItem('token')}`,
-              },
-            });
-            this.errorCode = response.data.code;
-            this.errorMessage = response.data.message;
-          } catch (error) {
-            if(error.response){
-              this.errorCode = 11;
-              this.errorMessage = error.response.data.message;
-              console.log(error);
-            } else if(error.request){
-              this.errorCode = 12;
-              this.errorMessage = error.message;
-              console.log(error);
-            } else {
-              this.errorCode = 13;
-              console.log(error);
-            }
-          }
-      },
-      async delete_review(id){
-          this.errorMessage = "";
-          try{
-            const response = await axios.delete(`${backendUrl}/reviews/${id}`, {
-              headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}`,}
-            });
-            this.errorCode = response.data.code;
-            this.errorMessage = response.data.message;
-          } catch (error) {
-            if(error.response){
-              this.errorCode = 11;
-              this.errorMessage = error.response.data.message;
-            } else if(error.request){
-              this.errorCode = 12;
-              this.errorMessage = error.message;
-            }
-          }
-      },
-      async update_review(id,formData){
-          this.errorMessage = "";
-          try{
-            const response = await axios.post(`${backendUrl}/reviews/${id}`, formData, {
-              headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}`}
-            });
-            this.errorCode = response.data.code;
-            this.errorMessage = response.data.message;
-          } catch (error) {
-            if(error.response){
-              this.errorCode = 11;
-              this.errorMessage = error.response.data.message;
-            } else if(error.request){
-              this.errorCode = 12;
-              this.errorMessage = error.message;
-            }
-          }
-      }
+export const useDataStore = defineStore('data', () => {
+    const games = ref([]);
+    const game = ref(null);
+    const gameReviews = ref([]);
+    const totalGames = ref(0);
+    const totalReviews = ref(0);
+    const errorMessage = ref(null);
+    const loading = ref(false);
+
+    async function withLoading(fn, { rethrow = false } = {}) {
+        loading.value = true;
+        errorMessage.value = null;
+        try{
+            return await fn();
+        }catch (error) {
+            errorMessage.value = error.message;
+            if (rethrow) throw error;
+        }finally {
+            loading.value = false;
+        }
     }
-})
+
+    //ИГРЫ НЕ ДЕЛАЮТ
+    function fetchGames(page = 0, perpage = 5, search = '') {
+        return withLoading(async () => {
+            games.value = await getGames(page, perpage, search);
+        });
+    }
+
+    function fetchGamesTotal(search = '') {
+        return withLoading(async () => {
+            totalGames.value = await getGamesTotal(search);
+        });
+    }
+
+    function fetchGame(id, page = 0, perpage = 5) {
+        return withLoading(async () => {
+            const data = await getGame(id, page, perpage);
+            game.value = data;
+            gameReviews.value = data.reviews || [];
+        });
+    }
+
+    function fetchGameReviewsTotal(id) {
+        return withLoading(async () => {
+            totalReviews.value = await getGameReviewsTotal(id);
+        });
+    }
+
+    function fetchMyReviews() {
+        return withLoading(() => getMyReviews(), { rethrow: true });
+    }
+
+    function addReview(gameId, formData) {
+        return withLoading(() => createReview(gameId, formData), { rethrow: true });
+    }
+
+    function editReview(id, formData) {
+        return withLoading(() => updateReview(id, formData), { rethrow: true });
+    }
+
+    function removeReview(id) {
+        return withLoading(() => deleteReview(id), { rethrow: true });
+    }
+
+    async function fetchAllGames() {
+        loading.value = true;
+        errorMessage.value = null;
+        try {
+            // Запрашиваем 1000 игр (или сколько у тебя максимум)
+            games.value = await getGames(0, 1000, '');
+        } catch (error) {
+            errorMessage.value = error.message;
+        } finally {
+            loading.value = false;
+        }
+    }
+
+    return {
+        games, game, gameReviews, totalGames, totalReviews,
+        errorMessage, loading,
+        fetchGames, fetchGamesTotal, fetchGame, fetchGameReviewsTotal,
+        fetchMyReviews, addReview, editReview, removeReview, fetchAllGames
+    };
+});

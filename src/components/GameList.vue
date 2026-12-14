@@ -1,19 +1,19 @@
 <template>
-  <h2 class="text-3xl mb-2">Список игр</h2>
+    <h2 class="text-3xl mb-2">Список игр</h2>
 
-  <div class="flex gap-2 mb-4">
-    <InputText v-model="search" placeholder="Название игры..."/>
-    <Button label="Найти" icon="pi pi-search" @click="onSearch"/>
-    <Button label="Сбросить" icon="pi pi-times" severity="secondary" @click="onReset"/>
-  </div>
+    <div class="flex gap-2 mb-4">
+        <InputText v-model="search" placeholder="Название игры..."/>
+        <Button label="Найти" icon="pi pi-search" @click="onSearch"/>
+        <Button label="Сбросить" icon="pi pi-times" severity="secondary" @click="onReset"/>
+    </div>
 
-  <div v-if="dataStore.games && dataStore.games.length > 0">
+
     <DataTable
         :value="dataStore.games"
         :lazy="true"
         :loading="dataStore.loading"
         :paginator="true"
-        :rows="perpage"
+        :rows="perPage"
         :rowsPerPageOptions="[2,5,10]"
         :totalRecords="dataStore.totalGames"
         @page="onPageChange"
@@ -23,82 +23,84 @@
     >
         <Column field="id" header="ID"></Column>
         <Column header="Название">
-            <template #body="slotProps">
-                <router-link :to="`/games/${slotProps.data.id}`">
-                    {{slotProps.data.title}}
+            <template #body="{data}">
+                <router-link :to="`/games/${data.id}`">
+                    {{data.title}}
                 </router-link>
             </template>
         </Column>
         <Column field="description" header="Описание"></Column>
         <Column header="Дата выхода">
-            <template #body="slotProps">
-                {{formatDate(slotProps.data.release_date)}}
+            <template #body="{data}">
+                {{formatDate(data.release_date)}}
             </template>
         </Column>
         <Column field="developer.name" header="Разработчик"></Column>
         <Column header="Средняя оценка пользователей">
-            <template #body="slotProps">
-                {{formatRating(slotProps.data.user_score)}}
+            <template #body="{data}">
+                <Tag
+                    v-if="data.user_score != null"
+                    :value="formatRating(data.user_score)"
+                    :severity="getRatingSeverity(data.user_score)"
+                />
             </template>
         </Column>
     </DataTable>
     <h3>Всего игр: {{dataStore.totalGames}}</h3>
-  </div>
-  <div v-else>
-    Загрузка...
-  </div>
 </template>
 
-<script>
+<script setup>
+import {ref, onMounted} from "vue";
+import {useDataStore} from '@/stores/dataStore.js';
 import DataTable from "primevue/datatable";
 import Column from "primevue/column";
 import InputText from "primevue/inputtext";
 import Button from "primevue/button";
-import {useDataStore} from '@/stores/dataStore.js';
-export default {
-    name: "GameList",
-    components: {DataTable, Column, InputText, Button },
-  data(){
-    return {
-      dataStore: useDataStore(),
-      perpage: 5,
-      offset: 0,
-      search: '',
-    }
-  },
-  mounted(){
-    console.log('GameList component mounted.');
-    this.dataStore.get_games();
-    this.dataStore.get_games_total();
-  },
-  methods:{
-    formatDate(date){
-      if(!date) return '';
-      const [datePart] = date.split('T');
-      const [year, month, day] = datePart.split('-');
-      return `${day}-${month}-${year}`;
-    },
-    formatRating(value){
-      return value ? Number(value).toFixed(1) : '-';
-    },
-    onSearch(){
-      this.offset = 0;
-      this.dataStore.get_games(0, this.perpage, this.search);
-      this.dataStore.get_games_total(this.search);
-    },
-    onReset(){
-      this.search = '';
-      this.offset = 0;
-      this.dataStore.get_games(0, this.perpage, '');
-      this.dataStore.get_games_total('')
-    },
-    onPageChange(event){
-      this.offset = event.first;
-      this.perpage = event.rows;
-      this.dataStore.get_games(this.offset / this.perpage, this.perpage, this.search);
-    }
-  },
-}
+import Tag from "primevue/tag";
+import {formatDate, formatRating, getRatingSeverity} from "@/utils/formatters.js";
+
+const dataStore = useDataStore();
+const search = ref('');
+const offset = ref(0);
+const perPage = ref(5);
+
+const loadData = () => {
+    dataStore.fetchGames(0, perPage.value, search.value);
+    dataStore.fetchGamesTotal(search.value);
+};
+
+const handleSearch = () => {
+    loadData();
+};
+
+const handleReset = () => {
+    search.value = '';
+    loadData();
+};
+
+const onPageChange = (event) => {
+    const page = event.first / event.rows;
+    perPage.value = event.rows;
+    dataStore.fetchGames(page, perPage.value, search.value);
+};
+
+const onSearch = () => {
+    offset.value = 0;
+    dataStore.fetchGames(0, perPage.value, search.value);
+    dataStore.fetchGamesTotal(search.value);
+};
+
+const onReset = () => {
+    search.value = '';
+    offset.value = 0;
+    dataStore.fetchGames(0, perPage.value, '');
+    dataStore.fetchGamesTotal('');
+};
+
+onMounted(() => {
+    loadData();
+});
+
 </script>
 
 <style scoped>

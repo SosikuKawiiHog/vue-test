@@ -1,139 +1,110 @@
 <template>
-  <h2 class="text-2xl font-bold">Мои отзывы</h2>
-  <div v-if="reviews && reviews.length > 0" class="container mx-auto px-4 py-6">
-    <ul>
-      <li class="mb-7" v-for="review in reviews" :key="review.id">
-        <div class="flex justify-between items-start mb-2">
-          <div>
-            <router-link :to="`/games/${review.game_id}`">
-              {{review.game.title}}
-            </router-link>
-            <div class="flex gap-2">
-              <Button icon="pi pi-pencil" size="small" severity="secondary"
-                      @click="$router.push(`/my-reviews/create?edit=${review.id}`)"/>
-              <Button icon="pi pi-trash" size="small" severity="danger"
-                      @click="confirmDelete(review)"/>
-            </div>
-          </div>
-        </div>
-        <span>{{formatRating(review.rating)}}/10</span>
-        <p v-if="review.text" class="text-gray-400 mb-3">
-          {{review.text}}
-        </p>
-        <p v-else class="text-gray-400 italic mb-3">---</p>
+    <div class="p-4 max-w-4xl mx-auto">
+        <h2 class="text-2xl font-bold mb-6">Мои отзывы</h2>
 
-        <div v-if="parseScreenshots(review.screenshots)?.length" class="flex gap-2 flex-wrap mb-2">
-          <img
-            v-for="(src, idx) in parseScreenshots(review.screenshots)"
-            :key="idx"
-            :src="src"
-            alt="screenshot"
-            class="w-16 h-16 object-cover rounded cursor-pointer border border-gray-200 hover:border-blue-400 transition shadow-sm"
-            @click="openModal(src)">
+        <div v-if="loading" class="flex justify-center py-10">
+            <ProgressSpinner />
         </div>
-      </li>
-    </ul>
-  </div>
-  <div v-else-if="error" class="alert alert-danger">
-    {{error}}
-  </div>
-  <div v-else-if="reviews.length === 0">Нет отзывов</div>
-  <div v-else>
-    Загрузка...
-  </div>
-  <div v-if="modalVisible"
-       class="fixed inset-0 bg-black/70 flex items-center justify-center"
-       @click="modalVisible = false">
-    <img :src="modalImage" alt=""
-         class="max-w-full max-h rounded shadow-2xl"
-         @click.stop>
-    <button @click="modalVisible = false"
-            class="absolute top-4 right-4 text-white text-3xl hover-text-gray-200 transition">
-      &times;
-      </button>
-  </div>
-  <ConfirmDialog/>
-  <Toast position="bottom-right"/>
+
+        <div v-else-if="errorMessage" class="text-red-500 text-center py-10">
+            {{ errorMessage }}
+        </div>
+
+        <div v-else-if="reviews.length === 0" class="text-center text-gray-500 py-10">
+            <p class="mb-2">У вас пока нет отзывов</p>
+            <router-link to="/my-reviews/create" class="text-blue-400 hover:underline">Написать первый?</router-link>
+        </div>
+
+        <div v-else class="space-y-4">
+            <div v-for="review in reviews" :key="review.id" class="bg-gray-800 p-4 rounded-lg">
+                <div class="flex justify-between items-start mb-2">
+                    <router-link :to="`/games/${review.game_id}`" class="font-bold text-lg hover:underline">
+                        {{ review.game.title }}
+                    </router-link>
+                    <div class="flex gap-2">
+                        <Button icon="pi pi-pencil" size="small" severity="secondary"
+                                @click="$router.push(`/my-reviews/create?edit=${review.id}`)" />
+                        <Button icon="pi pi-trash" size="small" severity="danger" @click="confirmDelete(review)" />
+                    </div>
+                </div>
+                <span class="text-yellow-400 font-bold">{{ formatRating(review.rating) }}/10</span>
+                <p v-if="review.text" class="text-gray-300 mt-2">{{ review.text }}</p>
+                <p v-else class="text-gray-500 italic mt-2">---</p>
+
+                <div v-if="parseScreenshots(review.screenshots).length" class="flex gap-2 flex-wrap mt-3">
+                    <img v-for="(src, idx) in parseScreenshots(review.screenshots)"
+                         :key="idx" :src="src" alt="screenshot"
+                         class="w-16 h-16 object-cover rounded cursor-pointer border border-gray-600 hover:border-blue-400 transition"
+                         @click="openModal(src)" />
+                </div>
+            </div>
+        </div>
+
+        <Dialog v-model:visible="modalVisible" modal :showHeader="false" :draggable="false">
+            <img :src="modalImage" class="max-w-full rounded" alt=""/>
+        </Dialog>
+    </div>
 </template>
 
-<script>
-import Button from "primevue/button";
-import ConfirmDialog from "primevue/confirmdialog";
-import Toast from "primevue/toast";
-import {useDataStore} from "@/stores/dataStore.js";
-export default {
-  name: "MyReviews",
-  components: { Button, ConfirmDialog, Toast },
-  data(){
-    return {
-      dataStore: useDataStore(),
-      reviews: [],
-      error: null,
-      modalVisible: false,
-      modalImage: '',
+<script setup>
+import { ref, onMounted } from 'vue';
+import { useDataStore } from '@/stores/dataStore';
+import { useAuthStore } from '@/stores/authStore';
+import { useConfirm } from 'primevue/useconfirm';
+import { useToast } from 'primevue/usetoast';
+import { formatRating, parseScreenshots } from '@/utils/formatters';
+import Button from 'primevue/button';
+import Dialog from 'primevue/dialog';
+import ProgressSpinner from 'primevue/progressspinner';
+
+const dataStore = useDataStore();
+const authStore = useAuthStore();
+const confirm = useConfirm();
+const toast = useToast();
+
+const reviews = ref([]);
+const loading = ref(false);
+const errorMessage = ref('');
+const modalVisible = ref(false);
+const modalImage = ref('');
+
+const openModal = (src) => {
+    modalImage.value = src;
+    modalVisible.value = true;
+};
+
+const loadReviews = async () => {
+    if (!authStore.isAuthenticated) {
+        errorMessage.value = 'Требуется авторизация';
+        return;
     }
-  },
-  methods: {
-    formatRating(value){
-      return value ? Number(value).toFixed(1) : '-';
-    },
-    parseScreenshots(screenshots){
-      if(!screenshots) return [];
-      if(Array.isArray(screenshots)) return screenshots;
-      try{
-        const parsed = JSON.parse(screenshots);
-        return Array.isArray(parsed) ? parsed : []
-      } catch{
-        return [];
-      }
-    },
-    openModal(src){
-      this.modalImage = src;
-      this.modalVisible = true;
-    },
-    confirmDelete(review){
-      this.$confirm.require({
-        message: `Удалить отзыв на "${review.game.title}?`,
-        header: 'Подтвердить',
+    loading.value = true;
+    try {
+        reviews.value = await dataStore.fetchMyReviews();
+    } catch (error) {
+        errorMessage.value = error.message;
+    } finally {
+        loading.value = false;
+    }
+};
+
+const confirmDelete = (review) => {
+    confirm.require({
+        message: `Удалить отзыв на "${review.game?.title}"?`,
+        header: 'Подтверждение',
         icon: 'pi pi-exclamation-triangle',
-        acceptLabel: 'Удалить',
-        rejectLabel: 'Отмена',
         acceptClass: 'p-button-danger',
-        accept: () => this.deleteReview(review.id),
-      });
-    },
-    async deleteReview(id){
-      await this.dataStore.delete_review(id);
-      if(this.dataStore.errorCode === 0){
-        this.reviews = this.reviews.filter(r => r.id !== id);
-        this.$toast.add({severity: 'success', summary: 'Удалено', detail: 'Отзыв удален', life: 3000});
-      }else{
-        this.$toast.add({severity: 'error', summary: 'Ошибка', detail: this.dataStore.errorMessage, life: 4000});     }
-    }
-  },
-  async mounted(){
-    const token = localStorage.getItem('token');
-    if(!token){
-      this.error = 'Требуется авторизация'
-      return;
-    }
-    try{
-      const res = await fetch(`${import.meta.env.VITE_BACKEND_URL}/reviews`, {
-        headers: {'Authorization': `Bearer ${token}`}
-      })
-      if(res.ok){
-        this.reviews = await res.json()
-      }
-      else{
-        this.error = 'Ошибка загрузки отзывов'
-      }
-    }catch(err){
-      this.error = 'Ошибка сети'
-    }
-  }
-}
+        accept: async () => {
+            try {
+                await dataStore.removeReview(review.id);
+                toast.add({ severity: 'success', summary: 'Успех', detail: 'Отзыв удален', life: 3000 });
+                reviews.value = reviews.value.filter(r => r.id !== review.id);
+            } catch (error) {
+                toast.add({ severity: 'error', summary: 'Ошибка', detail: error.message, life: 4000 });
+            }
+        }
+    });
+};
+
+onMounted(() => loadReviews());
 </script>
-
-<style scoped>
-
-</style>

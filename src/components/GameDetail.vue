@@ -1,189 +1,149 @@
 <template>
-  <div v-if="dataStore.game && dataStore.game.id">
-    <div v-if="dataStore.game.cover_image" class="mb-6">
-      <img :src="'data:image/jpeg;base64,' + dataStore.game.cover_image" alt=""
-      class="max-w-2xl h-auto rounded-lg shadow-lg m-2">
+    <div class="p-4 max-w-6xl mx-auto">
+        <div v-if="dataStore.loading" class="flex justify-center py-20">
+            <ProgressSpinner />
+        </div>
+
+        <div v-else-if="dataStore.game">
+            <div class="flex flex-col md:flex-row gap-6 mb-8">
+                <div class="flex-1">
+                    <h1 class="text-3xl font-bold mb-2">{{ dataStore.game.title }}</h1>
+                    <p class="text-gray-400 mb-4">Разработчик: {{ dataStore.game.developer?.name }}</p>
+                    <p class="mb-4 leading-relaxed">{{ dataStore.game.description }}</p>
+                    <div class="flex items-center gap-4">
+                        <div class="bg-gray-800 px-4 py-2 rounded">
+                            <span class="text-gray-400 text-sm">Рейтинг</span>
+                            <div class="text-xl font-bold text-yellow-400">{{ formatRating(dataStore.game.user_score) }}</div>
+                        </div>
+                        <div class="bg-gray-800 px-4 py-2 rounded">
+                            <span class="text-gray-400 text-sm">Дата выхода</span>
+                            <div class="text-lg">{{ formatDate(dataStore.game.release_date) }}</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="border-t border-gray-700 pt-6">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-xl font-bold">Отзывы ({{ dataStore.totalReviews }})</h3>
+                    <Button label="Написать отзыв" icon="pi pi-plus" @click="goToCreateReview" />
+                </div>
+
+                <DataTable :value="dataStore.gameReviews" responsiveLayout="scroll">
+                    <Column header="Автор">
+                        <template #body="{data}">{{ data.user.name}}</template>
+                    </Column>
+                    <Column header="Оценка">
+                        <template #body="{data}">
+                            <Tag :value="formatRating(data.rating)" severity="info" />
+                        </template>
+                    </Column>
+                    <Column field="text" header="Текст отзыва">
+                        <template #body="{data}">
+                            <div v-if="data.text">{{ data.text }}</div>
+                            <div v-else class="text-gray-500">---</div>
+                        </template>
+                    </Column>
+                    <Column header="Скриншоты">
+                        <template #body="{data}">
+                            <div class="flex gap-1 flex-wrap">
+                                <img v-for="(src, idx) in parseScreenshots(data.screenshots)"
+                                     :key="idx" :src="src" alt=""
+                                     class="w-12 h-12 object-cover rounded cursor-pointer border border-gray-200 hover:border-blue-400 transition"
+                                     @click="openModal(src)" />
+                                <span v-if="!parseScreenshots(data.screenshots).length" class="text-gray-500 text-sm">---</span>
+                            </div>
+                        </template>
+                    </Column>
+                    <Column header="Дата">
+                        <template #body="{data}">{{ formatDate(data.created_at) }}</template>
+                    </Column>
+                    <Column header="Действия" style="width: 100px">
+                        <template #body="{data}">
+                            <Button v-if="canDelete(data)" icon="pi pi-trash" severity="danger" text rounded @click="confirmDelete(data)" />
+                        </template>
+                    </Column>
+                </DataTable>
+            </div>
+        </div>
+
+        <div v-else-if="dataStore.errorMessage" class="text-red-500 text-center py-10">
+            {{ dataStore.errorMessage }}
+        </div>
+
+        <Dialog v-model:visible="modalVisible" modal :showHeader="false" :draggable="false">
+            <img :src="modalImage" class="max-w-full rounded" alt=""/>
+        </Dialog>
     </div>
-
-    <h2 class="text-2xl font-bold mb-2">{{dataStore.game.title}}
-      <span class="text-gray-500 font-normal">от {{dataStore.game.developer.name}}</span>
-    </h2>
-    <p class="text-gray-600 mb-2">{{dataStore.game.description}}<br>{{formatDate(dataStore.game.release_date)}}</p>
-    <p>Средняя оценка: <strong>{{formatRating(dataStore.game.user_score)}}</strong></p>
-
-    <h3>Отзывы ({{dataStore.totalReviews}}):</h3>
-    <DataTable
-      :value="dataStore.gameReviews"
-      :lazy="true"
-      :loading="dataStore.loading"
-      :paginator="true"
-      :rows="perpage"
-      :rowsPerPageOptions="[2,5,10]"
-      :totalRecords="reviews_total"
-      @page="onPageChange"
-      responsive-layout="scroll"
-      :first="offset"
-    >
-      <Column header="Пользователь">
-        <template #body="slotProps">
-          {{slotProps.data.user.name}}
-        </template>
-      </Column>
-
-      <Column field="rating" header="Оценка">
-        <template #body="slotProps">
-          {{formatRating(slotProps.data.rating)}}
-        </template>
-      </Column>
-
-      <Column field="text" header="Текст отзыва">
-        <template #body="slotProps">
-          <div v-if="slotProps.data.text">{{slotProps.data.text}}</div>
-          <div v-else class="text-gray-600">---</div>
-        </template>
-      </Column>
-
-      <Column header="Скриншоты">
-        <template #body="slotProps">
-          <div class="flex gap-1 flex-wrap">
-            <img v-for="(src,inx) in parseScreenshots(slotProps.data.screenshots)"
-            :key="idx" :src="src" alt="" class="w-12 h-12 object-cover rounded cursor-pointer border border-gray-200 hover:border-blue-400 transition duration-150" @click="openModal(src)">
-            <span v-if="!parseScreenshots(slotProps.data.screenshots).length" class="text-gray-400 text-sm">---</span>
-          </div>
-        </template>
-      </Column>
-
-      <Column field="created_at" header="Дата">
-        <template #body="slotProps">
-          {{formatDate(slotProps.data.created_at)}}
-        </template>
-      </Column>
-      <Column header="Действия">
-        <template #body="slotProps">
-          <Button
-            v-if="canDeleteReview(slotProps.data)"
-            icon="pi pi-trash"
-            severity="danger"
-            text
-            rounded
-            @click="confirmDelete(slotProps.data)"
-            />
-        </template>
-      </Column>
-    </DataTable>
-
-    <Dialog
-      v-model:visible="modalVisible"
-      :modal="true"
-      :closable="true"
-      :draggable="false"
-      :resizable="false"
-      :showHeader="false"
-      class="p-0">
-      <img :src="modalImage" alt="full" class="max-w-full mah-h-hl rounded"/>
-    </Dialog>
-
-  </div>
-  <div v-else-if="dataStore.errorMessage">
-    {{dataStore.errorMessage}}
-  </div>
-  <div v-else>
-    <span class="text-gray-500">Загрузка...</span>
-  </div>
 </template>
 
-<script>
-import DataTable from "primevue/datatable";
-import Column from "primevue/column";
-import Dialog from "primevue/dialog"
-import Button from "primevue/button"
-import {useDataStore} from '@/stores/dataStore.js';
-import {useAuthStore} from "@/stores/authStore.js";
-export default {
-  name: "GameDetail",
-  components: {DataTable, Column, Dialog, Button },
-  data(){
-    return {
-      dataStore: useDataStore(),
-      authStore: useAuthStore(),
-      perpage: 5,
-      offset: 0,
-      modalVisible: false,
-      modalImage: '',
-    }
-  },
-  computed:{
-    game(){
-      return this.dataStore.game;
-    },
-    reviews_total(){
-      return this.dataStore.totalReviews;
-    }
-  },
-  methods:{
-    formatDate(date){
-      if(!date) return '';
-      const [datePart] = date.split('T');
-      const [year, month, day] = datePart.split('-');
-      return `${day}-${month}-${year}`;
-    },
-    formatRating(value){
-      return value ? Number(value).toFixed(1) : '-';
-    },
-    onPageChange(event){
-      this.offset = event.first;
-      this.perpage = event.rows;
-      this.dataStore.get_game(this.$route.params.id,this.offset / this.perpage, this.perpage);
-    },
-    parseScreenshots(screenshots){
-      if(!screenshots) return [];
-      if(Array.isArray(screenshots)) return screenshots;
-      try{
-        const parsed = JSON.parse(screenshots);
-        return Array.isArray(parsed) ? parsed : []
-      } catch{
-        return [];
-      }
-    },
-    openModal(src){
-      this.modalImage = src;
-      this.modalVisible = true;
-    },
-    canDeleteReview(review){
-      const user = this.authStore.user;
-      if(!user) return false;
-      return user.is_admin == 1 || user.id === review.user_id;
-    },
-    async confirmDelete(review) {
-      if (!confirm('Удалить этот отзыв?')) return;
-      try {
-        const res = await fetch(`${import.meta.env.VITE_BACKEND_URL}/reviews/${review.id}`, {
-          method: 'DELETE',
-          headers: {
-            'Accept': 'application/json',
-            'Authorization': `Bearer ${localStorage.getItem('token')}`,
-          },
-        });
-        const json = await res.json();
-        if (!res.ok || json.code !== 0) {
-          alert(json.message || 'Ошибка удаления');
-          return;
+<script setup>
+import { ref, onMounted } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { useDataStore } from '@/stores/dataStore';
+import { useAuthStore } from '@/stores/authStore';
+import { useConfirm } from 'primevue/useconfirm';
+import { useToast } from 'primevue/usetoast';
+import { formatDate, formatRating, parseScreenshots } from '@/utils/formatters';
+import DataTable from 'primevue/datatable';
+import Column from 'primevue/column';
+import Button from 'primevue/button';
+import Dialog from 'primevue/dialog';
+import Tag from 'primevue/tag';
+import ProgressSpinner from 'primevue/progressspinner';
+
+const route = useRoute();
+const router = useRouter();
+const dataStore = useDataStore();
+const authStore = useAuthStore();
+const confirm = useConfirm();
+const toast = useToast();
+
+const modalVisible = ref(false);
+const modalImage = ref('');
+
+const openModal = (src) => {
+    modalImage.value = src;
+    modalVisible.value = true;
+};
+
+const canDelete = (review) => {
+    const user = authStore.user;
+    if (!user) return false;
+    return user.is_admin === 1 || user.id === review.user_id;
+};
+
+const confirmDelete = (review) => {
+    console.log('Попытка удаления отзыва с ID:', review.id, 'Игра:', review.game?.title);
+    confirm.require({
+        message: 'Удалить этот отзыв?',
+        header: 'Подтверждение',
+        icon: 'pi pi-exclamation-triangle',
+        acceptClass: 'p-button-danger',
+        accept: async () => {
+            try {
+                await dataStore.removeReview(review.id);
+                toast.add({ severity: 'success', summary: 'Успех', detail: 'Отзыв удален', life: 3000 });
+                await dataStore.fetchGame(route.params.id);
+                await dataStore.fetchGameReviewsTotal(route.params.id);
+            } catch (error) {
+                toast.add({ severity: 'error', summary: 'Ошибка', detail: error.message, life: 4000 });
+            }
         }
-        // обновляем список отзывов и total
-        await this.dataStore.get_game(this.$route.params.id, this.offset / this.perpage, this.perpage);
-        await this.dataStore.get_game_reviews_total(this.$route.params.id);
-      } catch (e) {
-        alert('Ошибка сети: ' + e.message);
-      }
-    },
-  },
-  async mounted(){
-    console.log('GameDetail component mounted.');
-    await this.dataStore.get_game(this.$route.params.id);
-    await this.dataStore.get_game_reviews_total(this.$route.params.id);
-    console.log('GameDetail=', this.dataStore.game);
-  }
-}
+    });
+};
+
+const goToCreateReview = () => {
+    router.push({
+        path: '/my-reviews/create',
+        query: { game_id: route.params.id }
+    });
+};
+
+onMounted(async () => {
+    await dataStore.fetchGame(route.params.id);
+    await dataStore.fetchGameReviewsTotal(route.params.id);
+});
 </script>
 
 <style scoped>
