@@ -29,41 +29,24 @@
                     <Button label="Написать отзыв" icon="pi pi-plus" @click="goToCreateReview" />
                 </div>
 
-                <DataTable :value="dataStore.gameReviews" responsiveLayout="scroll">
-                    <Column header="Автор">
-                        <template #body="{data}">{{ data.user.name}}</template>
-                    </Column>
-                    <Column header="Оценка">
-                        <template #body="{data}">
-                            <Tag :value="formatRating(data.rating)" severity="info" />
-                        </template>
-                    </Column>
-                    <Column field="text" header="Текст отзыва">
-                        <template #body="{data}">
-                            <div v-if="data.text">{{ data.text }}</div>
-                            <div v-else class="text-gray-500">---</div>
-                        </template>
-                    </Column>
-                    <Column header="Скриншоты">
-                        <template #body="{data}">
-                            <div class="flex gap-1 flex-wrap">
-                                <img v-for="(src, idx) in parseScreenshots(data.screenshots)"
-                                     :key="idx" :src="src" alt=""
-                                     class="w-12 h-12 object-cover rounded cursor-pointer border border-gray-200 hover:border-blue-400 transition"
-                                     @click="openModal(src)" />
-                                <span v-if="!parseScreenshots(data.screenshots).length" class="text-gray-500 text-sm">---</span>
-                            </div>
-                        </template>
-                    </Column>
-                    <Column header="Дата">
-                        <template #body="{data}">{{ formatDate(data.created_at) }}</template>
-                    </Column>
-                    <Column header="Действия" style="width: 100px">
-                        <template #body="{data}">
-                            <Button v-if="canDelete(data)" icon="pi pi-trash" severity="danger" text rounded @click="confirmDelete(data)" />
-                        </template>
-                    </Column>
-                </DataTable>
+                <div v-if="dataStore.loading" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <ReviewCardSkeleton v-for="i in 4" :key="i" />
+                </div>
+
+                <div v-else-if="dataStore.gameReviews.length === 0" class="text-center text-gray-500 py-10">
+                    Пока нет отзывов. Будьте первым!
+                </div>
+
+                <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <ReviewCard
+                        v-for="review in dataStore.gameReviews"
+                        :key="review.id"
+                        :review="review"
+                        :showActions="canDelete(review)"
+                        @edit="editReview"
+                        @delete="confirmDelete"
+                        @openImage="openModal" />
+                </div>
             </div>
         </div>
 
@@ -84,13 +67,12 @@ import { useDataStore } from '@/stores/dataStore';
 import { useAuthStore } from '@/stores/authStore';
 import { useConfirm } from 'primevue/useconfirm';
 import { useToast } from 'primevue/usetoast';
-import { formatDate, formatRating, parseScreenshots } from '@/utils/formatters';
-import DataTable from 'primevue/datatable';
-import Column from 'primevue/column';
+import { formatDate, formatRating } from '@/utils/formatters';
 import Button from 'primevue/button';
 import Dialog from 'primevue/dialog';
-import Tag from 'primevue/tag';
 import ProgressSpinner from 'primevue/progressspinner';
+import ReviewCardSkeleton from "@/components/skeletons/ReviewCardSkeleton.vue";
+import ReviewCard from "@/components/cards/ReviewCard.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -138,6 +120,10 @@ const goToCreateReview = () => {
         path: '/my-reviews/create',
         query: { game_id: route.params.id }
     });
+};
+
+const editReview = (review) => {
+    router.push(`/my-reviews/create?edit=${review.id}`);
 };
 
 onMounted(async () => {

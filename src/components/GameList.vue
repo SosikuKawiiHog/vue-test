@@ -1,68 +1,57 @@
 <template>
-    <h2 class="text-3xl mb-2">Список игр</h2>
+    <div class="p-4">
+        <h2 class="text-3xl mb-4 font-bold">Список игр</h2>
 
-    <div class="flex gap-2 mb-4">
-        <InputText v-model="search" placeholder="Название игры..."/>
-        <Button label="Найти" icon="pi pi-search" @click="onSearch"/>
-        <Button label="Сбросить" icon="pi pi-times" severity="secondary" @click="onReset"/>
+        <div class="flex flex-col md:flex-row gap-4 mb-6">
+            <InputText v-model="search" placeholder="Поиск по названию..." @keyup.enter="handleSearch" />
+            <Button label="Найти" icon="pi pi-search" @click="handleSearch" :loading="dataStore.loading" />
+            <Button label="Сброс" icon="pi pi-times" severity="secondary" @click="handleReset" />
+        </div>
+
+        <div v-if="dataStore.loading" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            <GameCardSkeleton v-for="i in 8" :key="i" />
+        </div>
+
+        <div v-else-if="dataStore.errorMessage" class="text-red-500 text-center py-10">
+            {{ dataStore.errorMessage }}
+        </div>
+
+        <div v-else-if="dataStore.games.length === 0" class="text-center text-gray-500 py-10">
+            <i class="pi pi-search text-4xl mb-2 block" />
+            <p>Игры не найдены</p>
+        </div>
+
+        <div v-else>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 mb-6">
+                <GameCard v-for="game in dataStore.games" :key="game.id" :game="game" />
+            </div>
+
+            <Paginator
+                :rows="perPage"
+                :totalRecords="dataStore.totalGames"
+                @page="onPageChange"
+                :rowsPerPageOptions="[8, 16, 24]" />
+
+            <p class="text-gray-400 text-center mt-4">Всего игр: {{ dataStore.totalGames }}</p>
+        </div>
     </div>
-
-
-    <DataTable
-        :value="dataStore.games"
-        :lazy="true"
-        :loading="dataStore.loading"
-        :paginator="true"
-        :rows="perPage"
-        :rowsPerPageOptions="[2,5,10]"
-        :totalRecords="dataStore.totalGames"
-        @page="onPageChange"
-        responsive-layout="scroll"
-        :first="offset"
-        class="mb-4"
-    >
-        <Column field="id" header="ID"></Column>
-        <Column header="Название">
-            <template #body="{data}">
-                <router-link :to="`/games/${data.id}`">
-                    {{data.title}}
-                </router-link>
-            </template>
-        </Column>
-        <Column field="description" header="Описание"></Column>
-        <Column header="Дата выхода">
-            <template #body="{data}">
-                {{formatDate(data.release_date)}}
-            </template>
-        </Column>
-        <Column field="developer.name" header="Разработчик"></Column>
-        <Column header="Средняя оценка пользователей">
-            <template #body="{data}">
-                <Tag
-                    v-if="data.user_score != null"
-                    :value="formatRating(data.user_score)"
-                    :severity="getRatingSeverity(data.user_score)"
-                />
-            </template>
-        </Column>
-    </DataTable>
-    <h3>Всего игр: {{dataStore.totalGames}}</h3>
 </template>
 
 <script setup>
 import {ref, onMounted} from "vue";
 import {useDataStore} from '@/stores/dataStore.js';
-import DataTable from "primevue/datatable";
-import Column from "primevue/column";
+// import DataTable from "primevue/datatable";
+// import Column from "primevue/column";
 import InputText from "primevue/inputtext";
 import Button from "primevue/button";
-import Tag from "primevue/tag";
-import {formatDate, formatRating, getRatingSeverity} from "@/utils/formatters.js";
+import Paginator from 'primevue/paginator';
+import GameCard from '@/components/cards/GameCard.vue';
+import GameCardSkeleton from '@/components/skeletons/GameCardSkeleton.vue';
 
 const dataStore = useDataStore();
 const search = ref('');
 const offset = ref(0);
-const perPage = ref(5);
+const perPage = ref(8);
 
 const loadData = () => {
     dataStore.fetchGames(0, perPage.value, search.value);

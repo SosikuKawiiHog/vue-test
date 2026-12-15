@@ -1,9 +1,9 @@
 <template>
-    <div class="p-4 max-w-4xl mx-auto">
+    <div class="p-4 max-w-6xl mx-auto">
         <h2 class="text-2xl font-bold mb-6">Мои отзывы</h2>
 
-        <div v-if="loading" class="flex justify-center py-10">
-            <ProgressSpinner />
+        <div v-if="loading" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <ReviewCardSkeleton v-for="i in 4" :key="i" />
         </div>
 
         <div v-else-if="errorMessage" class="text-red-500 text-center py-10">
@@ -15,29 +15,15 @@
             <router-link to="/my-reviews/create" class="text-blue-400 hover:underline">Написать первый?</router-link>
         </div>
 
-        <div v-else class="space-y-4">
-            <div v-for="review in reviews" :key="review.id" class="bg-gray-800 p-4 rounded-lg">
-                <div class="flex justify-between items-start mb-2">
-                    <router-link :to="`/games/${review.game_id}`" class="font-bold text-lg hover:underline">
-                        {{ review.game.title }}
-                    </router-link>
-                    <div class="flex gap-2">
-                        <Button icon="pi pi-pencil" size="small" severity="secondary"
-                                @click="$router.push(`/my-reviews/create?edit=${review.id}`)" />
-                        <Button icon="pi pi-trash" size="small" severity="danger" @click="confirmDelete(review)" />
-                    </div>
-                </div>
-                <span class="text-yellow-400 font-bold">{{ formatRating(review.rating) }}/10</span>
-                <p v-if="review.text" class="text-gray-300 mt-2">{{ review.text }}</p>
-                <p v-else class="text-gray-500 italic mt-2">---</p>
-
-                <div v-if="parseScreenshots(review.screenshots).length" class="flex gap-2 flex-wrap mt-3">
-                    <img v-for="(src, idx) in parseScreenshots(review.screenshots)"
-                         :key="idx" :src="src" alt="screenshot"
-                         class="w-16 h-16 object-cover rounded cursor-pointer border border-gray-600 hover:border-blue-400 transition"
-                         @click="openModal(src)" />
-                </div>
-            </div>
+        <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <ReviewCard
+                v-for="review in reviews"
+                :key="review.id"
+                :review="review"
+                :showActions="true"
+                @edit="editReview"
+                @delete="confirmDelete"
+                @openImage="openModal" />
         </div>
 
         <Dialog v-model:visible="modalVisible" modal :showHeader="false" :draggable="false">
@@ -52,11 +38,12 @@ import { useDataStore } from '@/stores/dataStore';
 import { useAuthStore } from '@/stores/authStore';
 import { useConfirm } from 'primevue/useconfirm';
 import { useToast } from 'primevue/usetoast';
-import { formatRating, parseScreenshots } from '@/utils/formatters';
-import Button from 'primevue/button';
 import Dialog from 'primevue/dialog';
-import ProgressSpinner from 'primevue/progressspinner';
+import ReviewCard from '@/components/cards/ReviewCard.vue';
+import ReviewCardSkeleton from '@/components/skeletons/ReviewCardSkeleton.vue';
+import {useRouter} from "vue-router";
 
+const router = useRouter();
 const dataStore = useDataStore();
 const authStore = useAuthStore();
 const confirm = useConfirm();
@@ -104,6 +91,10 @@ const confirmDelete = (review) => {
             }
         }
     });
+};
+
+const editReview = (review) => {
+    router.push(`/my-reviews/create?edit=${review.id}`);
 };
 
 onMounted(() => loadReviews());
