@@ -1,6 +1,7 @@
 <template>
     <div class="bg-gray-800 rounded-lg p-4 shadow-lg hover:shadow-xl transition-shadow">
         <div class="flex justify-between items-start mb-3">
+            <p v-if="review.user === 1" class="flex font-bold text-lg">{{review.user.name}}</p>
             <router-link :to="`/games/${review.game_id}`" class="font-bold text-lg hover:text-blue-400 transition-colors">
                 {{ review.game?.title || `Игра (ID: ${review.game_id})` }}
             </router-link>
